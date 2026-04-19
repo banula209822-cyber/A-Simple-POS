@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Data.SQLite;
 using System.Windows.Forms;
+using System.Drawing;
+using System.Data;
 
 namespace POS
 {
@@ -39,7 +41,10 @@ namespace POS
             }
 
             // මෙතන අන්තිමට unit (Grams) දාන්න එපා. total එක විතරක් දාන්න.
-            dataGridView1.Rows.Add(txtItemName.Text, price.ToString("N2"), qty, total.ToString("N2"));
+            // අලුත් Grid එකට (dgvBill) තමයි දත්ත ඇඩ් කරන්නේ
+            // Error එක ආපු තැන මෙන්න මෙහෙම හදන්න:
+            // dgvBill කියන්නේ ඔයා අලුතෙන් දාපු Grid එකේ (Name) එක.
+            dgvBill.Rows.Add(txtItemName.Text, price.ToString("N2"), qty, total.ToString("N2"));
 
             // Net Total එක Update කිරීම
             CalculateNetTotal();
@@ -54,15 +59,22 @@ namespace POS
         private void CalculateNetTotal()
         {
             decimal netTotal = 0;
-            foreach (DataGridViewRow row in dataGridView1.Rows)
+
+            // මෙතන අනිවාර්යයෙන්ම dgvBill (අලුත් Grid එක) වෙන්න ඕනේ
+            foreach (DataGridViewRow row in dgvBill.Rows)
             {
-                // 3 වෙනි Column එකේ තියෙන Total එක එකතු කරනවා
-                if (row.Cells[3].Value != null)
+                // Total එක තියෙන Column එක (ඔයාගේ අලුත් Grid එකේ 3 වෙනි Column එක නම්)
+                if (row.Cells[3].Value != null && row.Cells[3].Value.ToString() != "")
                 {
-                    netTotal += Convert.ToDecimal(row.Cells[3].Value);
+                    try
+                    {
+                        netTotal += Convert.ToDecimal(row.Cells[3].Value);
+                    }
+                    catch { /* ගාණක් නෙවෙයි නම් Skip කරනවා */ }
                 }
             }
-            // "N2" දැම්මම රුපියල් දශම දෙකකට ලස්සනට පේනවා (උදා: 1,250.00)
+
+            // Label එකට Total එක දානවා
             lblTotal.Text = "Total: Rs. " + netTotal.ToString("N2");
         }
 
@@ -230,5 +242,195 @@ namespace POS
                 this.Hide(); // Billing form එක තාවකාලිකව වහනවා
             }
         }
+
+        private void btnClearBill_Click(object sender, EventArgs e)
+        {
+            // 1. බිල් එක තියෙන අලුත් Grid එක (dgvBill) මකනවා
+            // මේක DataSource එකක් නැති නිසා ලස්සනට Clear වෙනවා
+            dgvBill.Rows.Clear();
+
+            // 2. සර්ච් රිසල්ට් තියෙන Grid එක (dataGridView1) හිස් කරනවා
+            // මේක ඩේටාබේස් එකට බැඳිලා තියෙන නිසා මෙහෙමයි කරන්නේ:
+            dataGridView1.DataSource = null;
+
+            // 3. ටෝටල් එක බිංදුව කරනවා
+            lblTotal.Text = "Total: Rs. 0.00";
+
+            // 4. ටෙක්ස්ට් බොක්ස් ටික හිස් කරනවා
+            txtItemName.Clear();
+            txtPrice.Clear();
+            txtQty.Clear();
+            txtSearch.Clear();
+
+            // 5. කරර් එක සර්ච් එකට අරන් යනවා
+            txtSearch.Focus();
+        }
+
+        private void btnConfirm_Click(object sender, EventArgs e)
+        {
+           
+            {
+                // 1. Grid එකේ බඩු තියෙනවද බලනවා
+                if (dataGridView1.Rows.Count == 0)
+                {
+                    MessageBox.Show("බිල්පත හිස්!");
+                    return;
+                }
+
+                try
+                {
+                    // 2. Database එකට Save කරන කෑල්ල (අත්‍යවශ්‍යයි)
+                    using (SQLiteConnection conn = new SQLiteConnection("Data Source=pos.db;Version=3;"))
+                    {
+                        conn.Open();
+                        foreach (DataGridViewRow row in dataGridView1.Rows)
+                        {
+                            if (row.IsNewRow) continue;
+                            string query = "INSERT INTO Sales (ItemName, Price, Quantity, Total, SaleDate) VALUES (@name, @price, @qty, @total, datetime('now'))";
+                            using (SQLiteCommand cmd = new SQLiteCommand(query, conn))
+                            {
+                                cmd.Parameters.AddWithValue("@name", row.Cells[0].Value);
+                                cmd.Parameters.AddWithValue("@price", row.Cells[1].Value);
+                                cmd.Parameters.AddWithValue("@qty", row.Cells[2].Value);
+                                cmd.Parameters.AddWithValue("@total", row.Cells[3].Value);
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                    }
+
+                    // 3. මෙන්න බිල් එක පෙන්වන පේළිය
+                    printPreviewDialog1.Document = printDocument1;
+                    printPreviewDialog1.ShowDialog();
+
+                    // 4. බිල් එක ගැහුවට පස්සේ Screen එක Clear කරනවා
+                    dataGridView1.Rows.Clear();
+                    lblTotal.Text = "0.00";
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Error: " + ex.Message);
+                }
+            }
+        }
+
+        private void printDocument1_PrintPage(object sender, System.Drawing.Printing.PrintPageEventArgs e)
+        {
+            // මේකෙන් ප්‍රින්ට් කරන ඒරියා එක බිල් එකට ගැලපෙන්න කොට කරනවා
+            printDocument1.DefaultPageSettings.PaperSize = new System.Drawing.Printing.PaperSize("Custom", 300, 700);
+            {
+                Graphics graphics = e.Graphics;
+                Font font = new Font("Courier New", 10); // බිල් වලට ගැලපෙන Font එක
+                float fontHeight = font.GetHeight();
+                
+                int startX = 20;
+                int startY = 20;
+                int offset = 40;
+
+                // 1. කඩේ නම (Header)
+                graphics.DrawString("--- MY AWESOME SHOP ---", new Font("Courier New", 14, FontStyle.Bold), Brushes.Black, startX, startY);
+                graphics.DrawString("No 123, Highlevel Road, Colombo", font, Brushes.Black, startX, startY + 20);
+                graphics.DrawString("Date: " + DateTime.Now.ToString(), font, Brushes.Black, startX, startY + 40);
+                graphics.DrawString("----------------------------------", font, Brushes.Black, startX, startY + 60);
+
+                offset = offset + 50;
+
+                // 2. Grid එකේ තියෙන බඩු ටික (Items)
+                graphics.DrawString("Item          Qty    Price    Total", new Font("Courier New", 10, FontStyle.Bold), Brushes.Black, startX, startY + offset);
+                offset = offset + 20;
+
+                foreach (DataGridViewRow row in dataGridView1.Rows)
+                {
+                    if (row.IsNewRow) continue;
+
+                    string name = row.Cells[0].Value.ToString();
+                    string qty = row.Cells[2].Value.ToString();
+                    string price = row.Cells[1].Value.ToString();
+                    string total = row.Cells[3].Value.ToString();
+
+                    string line = string.Format("{0,-13} {1,-6} {2,-8} {3,-8}", name, qty, price, total);
+                    graphics.DrawString(line, font, Brushes.Black, startX, startY + offset);
+                    offset = offset + (int)fontHeight + 5;
+                }
+
+                // 3. මුළු මුදල (Footer)
+                offset = offset + 20;
+                graphics.DrawString("----------------------------------", font, Brushes.Black, startX, startY + offset);
+                graphics.DrawString("GRAND TOTAL: " + lblTotal.Text, new Font("Courier New", 12, FontStyle.Bold), Brushes.Black, startX, startY + offset + 20);
+                graphics.DrawString("--- THANK YOU! COME AGAIN ---", font, Brushes.Black, startX, startY + offset + 50);
+            }
+        }
+
+        private void label5_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void dataGridView1_CellDoubleClick(object sender, DataGridViewCellEventArgs e)
+        {
+            // header එක click කරොත් එන error එක නවත්තන්න index එක 0 ට වඩා වැඩිද බලනවා
+            if (e.RowIndex >= 0)
+            {
+                // dataGridView1 එකේ (Search results) තෝරගත්ත row එක ගන්නවා
+                DataGridViewRow row = this.dataGridView1.Rows[e.RowIndex];
+
+                // TextBox වලට දත්ත ටික දානවා (DB එකේ column names පාවිච්චි කරන්න)
+                txtItemName.Text = row.Cells["ItemName"].Value?.ToString() ?? "";
+                // "Price" වෙනුවට column index එක (2) පාවිච්චි කරලා බලන්න
+                txtPrice.Text = row.Cells[2].Value?.ToString() ?? "0";
+
+                // කරර් එක කෙලින්ම Quantity එකට අරන් යනවා
+                txtQty.Focus();
+                txtQty.SelectAll();
+            }
+        }
+
+        private void txtSearch_TextChanged(object sender, EventArgs e)
+        {
+            
+            {
+                try
+                {
+                    using (SQLiteConnection conn = new SQLiteConnection("Data Source=pos.db;Version=3;"))
+                    {
+                        conn.Open();
+                        // Item කියන Column එකේ ඔයා ටයිප් කරන අකුරු තියෙන ඒවා හොයනවා
+                        string query = "SELECT * FROM Products WHERE ItemName LIKE @search";
+                        SQLiteDataAdapter adapter = new SQLiteDataAdapter(query, conn);
+                        adapter.SelectCommand.Parameters.AddWithValue("@search", "%" + txtSearch.Text + "%");
+
+                        DataTable dt = new DataTable();
+                        adapter.Fill(dt);
+
+                        // මේක වැදගත්: ඔයාගේ Grid එකේ නම dataGridView1 නම් ඒකට මේ දත්ත ටික දානවා
+                        dataGridView1.DataSource = dt;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // මොකක් හරි වැරදුණොත් මෙතනින් බලාගන්න පුළුවන්
+                }
+            }
+        }
+
+        private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        {
+
+        }
+
+        private void dgvBill_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        {
+            
+            {
+                if (e.RowIndex >= 0)
+                {
+                    // බිල් එකේ තියෙන පේළියක් double click කරොත් ඒක අයින් වෙනවා
+                    dgvBill.Rows.RemoveAt(e.RowIndex);
+
+                    // අයින් කරාට පස්සේ Total එක ආයේ ගණන් හදන්න (ඔයා ගාව CalculateNetTotal වගේ function එකක් ඇති)
+                    CalculateNetTotal();
+                }
+            }
+        }
     }
-}
+            }
+        

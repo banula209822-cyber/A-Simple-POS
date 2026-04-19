@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Data.SQLite;
-using System.Data;
+
 
 namespace POS
 {
@@ -37,9 +37,9 @@ namespace POS
                         try
                         {
                             conn.Open();
-                            string query = "SELECT * FROM Sales ORDER BY BillDate DESC";
-                            SQLiteDataAdapter da = new SQLiteDataAdapter(query, conn);
-                            DataTable dt = new DataTable();
+                    string query = "SELECT * FROM Sales ORDER BY SaleDate DESC";
+                    SQLiteDataAdapter da = new SQLiteDataAdapter(query, conn);
+                    DataTable dt = new DataTable();
                             da.Fill(dt);
                             dgvHistory.DataSource = dt;
                     double grandTotal = 0;
@@ -65,6 +65,11 @@ namespace POS
         }
 
         private void dgvHistory_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void dgvHistory_CellContentClick(object sender, DataGridViewCellEventArgs e)
         {
 
         }

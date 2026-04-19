@@ -47,6 +47,7 @@ namespace POS
             this.dgvHistory.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
             this.dgvHistory.Size = new System.Drawing.Size(1037, 527);
             this.dgvHistory.TabIndex = 0;
+            this.dgvHistory.CellContentClick += new System.Windows.Forms.DataGridViewCellEventHandler(this.dgvHistory_CellContentClick);
             this.dgvHistory.Paint += new System.Windows.Forms.PaintEventHandler(this.dgvHistory_Paint);
             // 
             // label1
